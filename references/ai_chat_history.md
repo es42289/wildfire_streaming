@@ -19,6 +19,18 @@
 
 ---
 
+**User:** Can we make the app global without it getting very heavy?
+
+**AI (🍀):** Yes — the architecture already handles this well. Key points:
+- NASA FIRMS data is already global (VIIRS/MODIS cover the whole planet), so no data-side changes needed.
+- DynamoDB + TTL scales fine globally — ~10–50k hotspots/day is pennies in writes.
+- WebSocket bbox subscriptions are already planned, so users only get pushed data for their viewport.
+- To keep it light: (1) add `?bbox=` filter to `GET /state/latest` so HTTP never dumps the full globe; (2) use MapLibre's built-in clustering at low zoom; (3) optionally serve H3 hex aggregates from S3 snapshots at world zoom; (4) keep DynamoDB TTL tight (24–48h).
+- ❗️ One real risk: if the incident processor clusters all global hotspots in one loop, Lambda memory/time could spike. Should process incidents regionally using H3 coarse grid partitioning, not one giant scan.
+- Architecture doesn't need to change — just implementation discipline around viewport-based loading and clustering.
+
+---
+
 **User:** Let's kick off Phase 0.1. Also create a document to catalogue all manual steps as we go. Keep steps clean — only final working steps, no circuitous troubleshooting.
 
 **AI (🍀):** Checked local environment. Found: Python 3.12 (miniforge/conda), Node 24, npm, AWS CLI v2, Docker, Git all installed. Missing: pnpm and SAM CLI. AWS CLI has a work profile but no personal profile configured. Created `MANUAL_STEPS.md` with 5 steps for Phase 0.1: install pnpm, install SAM CLI, configure AWS personal profile (`wildfire`), create conda virtual env (`wildfire`), verify Docker.

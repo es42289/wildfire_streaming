@@ -2,6 +2,7 @@
 
 Domain: **wildfire-stream.eliiskeans.com**
 Cloud: **AWS (serverless, low-cost)**
+Scope: **Global** (worldwide wildfire hotspots, not CONUS-only)
 Status tracking: Update this doc as phases complete.
 
 ---
@@ -67,7 +68,7 @@ Status tracking: Update this doc as phases complete.
 - [ ] `npx create-next-app` inside `/frontend`
 - [ ] Configure for **static export** (`output: 'export'` in next.config)
 - [ ] Install MapLibre GL JS
-- [ ] Create `<LiveMap>` component — renders basemap centered on CONUS
+- [ ] Create `<LiveMap>` component — renders basemap centered on world view (zoom 2–3), not CONUS-only
 - [ ] Add empty GeoJSON source layers: `hotspots` (points), `incidents` (polygons)
 - [ ] Add layer toggle controls (hotspots / incidents / density)
 
@@ -108,13 +109,14 @@ Status tracking: Update this doc as phases complete.
 
 ### 2.3 HTTP API — Latest State
 - [ ] API Gateway HTTP API in SAM template
-- [ ] `GET /state/latest` Lambda → scans `wf_hotspots_recent`, returns GeoJSON FeatureCollection
-- [ ] Add pagination / bbox filter if needed for payload size
+- [ ] `GET /state/latest?bbox=minLon,minLat,maxLon,maxLat` Lambda → scans `wf_hotspots_recent`, returns GeoJSON FeatureCollection filtered to viewport bbox
+- [ ] **Never return the full global dataset in one payload** — bbox filter is required, not optional
 
 ### 2.4 Wire Frontend to API
-- [ ] Frontend fetches `/state/latest` on load
+- [ ] Frontend fetches `/state/latest?bbox=<viewport>` on load and on map move/zoom
 - [ ] Populates `hotspots` layer with real data
 - [ ] Points styled by confidence (color) and intensity (size)
+- [ ] **MapLibre clustering enabled** — at low zoom (world view) render counts-per-cluster; at high zoom render individual hotspots
 - [ ] Auto-refresh on interval (temporary until WebSockets in Phase 4)
 
 **Exit criteria:** Map shows real NASA hotspot data, refreshed every few minutes. Data persists in DynamoDB with TTL cleanup.
@@ -129,6 +131,7 @@ Status tracking: Update this doc as phases complete.
 - [ ] Runs after each ingest (chained via EventBridge or direct invocation)
 - [ ] Clustering logic (MVP):
   - Compute geohash/H3 tile key per hotspot
+  - **Process per H3 coarse-grid partition** (not one global loop) — avoids Lambda memory/timeout spikes at global scale
   - For each hotspot: find nearest active incident within distance threshold (~5km) and time window (~2h)
   - If match → attach hotspot, update incident metrics
   - If no match → create new incident
@@ -255,3 +258,4 @@ Status tracking: Update this doc as phases complete.
 | 5 | CI/CD | **Decided: GitHub Actions** | CI on PR (lint + test), deploy on merge to main. |
 | 6 | Clustering Algo | **Proposed: Distance + Time window** | Simple MVP. Can swap in DBSCAN or H3-based later. |
 | 7 | Local Flink | **Deferred to post-MVP** | Focus on serverless first. Add Flink as a "bonus" streaming demo later. |
+| 8 | Geographic Scope | **Decided: Global** | NASA FIRMS is worldwide. App is global from day one. Keep lightweight via: viewport bbox filtering on all HTTP endpoints, MapLibre clustering at low zoom, H3 partitioned incident processing, tight DynamoDB TTL (24–48h). |
