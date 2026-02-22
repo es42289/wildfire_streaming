@@ -236,8 +236,8 @@ export default function LiveMap({
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-      center: [-98.5, 39.8],
-      zoom: 4,
+      center: [0, 20],
+      zoom: 2,
     });
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
