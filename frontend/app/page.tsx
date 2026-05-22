@@ -34,6 +34,12 @@ export default function Home() {
   } | null>(null);
   const [replayTimestamp, setReplayTimestamp] = useState("");
 
+  // Polygon drawing state
+  const [polygonDrawMode, setPolygonDrawMode] = useState(false);
+  const [drawnPolygon, setDrawnPolygon] = useState<GeoJSON.Polygon | null>(null);
+  const [previewPolygons, setPreviewPolygons] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [drawError, setDrawError] = useState("");
+
   const handleLayerToggle = (layer: "hotspots" | "incidents") => {
     setVisibleLayers((prev) => ({ ...prev, [layer]: !prev[layer] }));
   };
@@ -77,6 +83,34 @@ export default function Home() {
     setWatchModalOpen(false);
     setWatchMarker(null);
     setPickedCoords(null);
+    setDrawnPolygon(null);
+    setPreviewPolygons(null);
+  }, []);
+
+  // Polygon drawing handlers
+  const handleDrawPolygon = useCallback(() => {
+    setWatchModalOpen(false);
+    setPolygonDrawMode(true);
+    setDrawError("");
+  }, []);
+
+  const handlePolygonDrawComplete = useCallback((geom: GeoJSON.Polygon) => {
+    setDrawnPolygon(geom);
+    setPolygonDrawMode(false);
+    setWatchModalOpen(true);
+  }, []);
+
+  const handlePolygonDrawCancel = useCallback(() => {
+    setPolygonDrawMode(false);
+    setWatchModalOpen(true);
+  }, []);
+
+  const handlePolygonDrawError = useCallback((msg: string) => {
+    setDrawError(msg);
+  }, []);
+
+  const handlePreviewPolygons = useCallback((fc: GeoJSON.FeatureCollection | null) => {
+    setPreviewPolygons(fc);
   }, []);
 
   return (
@@ -108,6 +142,11 @@ export default function Home() {
             mapPickMode={mapPickMode}
             onMapPick={handleMapPick}
             watchMarker={watchMarker}
+            polygonDrawMode={polygonDrawMode}
+            onPolygonDrawComplete={handlePolygonDrawComplete}
+            onPolygonDrawCancel={handlePolygonDrawCancel}
+            onPolygonDrawError={handlePolygonDrawError}
+            previewPolygons={previewPolygons}
           />
           {loading && (
             <div className="loading-overlay">
@@ -132,11 +171,21 @@ export default function Home() {
         onClose={handleWatchModalClose}
         onPickOnMap={handlePickOnMap}
         pickedCoords={pickedCoords}
+        onDrawPolygon={handleDrawPolygon}
+        drawnPolygon={drawnPolygon}
+        onWatchPolygonsPreview={handlePreviewPolygons}
       />
       {mapPickMode && (
         <div className={modalStyles.pickBanner}>
           <span className={modalStyles.pickBannerText}>Click the map to select a location</span>
           <button className={modalStyles.pickCancelBtn} onClick={handleCancelPick}>Cancel</button>
+        </div>
+      )}
+      {polygonDrawMode && (
+        <div className={modalStyles.pickBanner}>
+          <span className={modalStyles.pickBannerText}>Click to place vertices, press Enter to close polygon (Esc to cancel)</span>
+          <button className={modalStyles.pickCancelBtn} onClick={handlePolygonDrawCancel}>Cancel</button>
+          {drawError && <span style={{ color: "#f44336", fontSize: "0.85rem", marginLeft: 8 }}>{drawError}</span>}
         </div>
       )}
       <StackSection />

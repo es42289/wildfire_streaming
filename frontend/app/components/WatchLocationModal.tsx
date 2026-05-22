@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import styles from "./WatchLocationModal.module.css";
+import AreaWatchTab from "./AreaWatchTab";
 
-const API_URL = "https://0lzyt3z6r5.execute-api.us-east-1.amazonaws.com";
+const API_URL = "https://bpo9lw77k1.execute-api.us-east-1.amazonaws.com";
 const RADIUS_OPTIONS = [5, 10, 25, 50];
 
 interface WatchLocationModalProps {
@@ -11,6 +12,9 @@ interface WatchLocationModalProps {
   onClose: () => void;
   onPickOnMap: () => void;
   pickedCoords: { lat: number; lon: number } | null;
+  onDrawPolygon: () => void;
+  drawnPolygon: GeoJSON.Polygon | null;
+  onWatchPolygonsPreview: (fc: GeoJSON.FeatureCollection | null) => void;
 }
 
 export default function WatchLocationModal({
@@ -18,7 +22,13 @@ export default function WatchLocationModal({
   onClose,
   onPickOnMap,
   pickedCoords,
+  onDrawPolygon,
+  drawnPolygon,
+  onWatchPolygonsPreview,
 }: WatchLocationModalProps) {
+  const [activeTab, setActiveTab] = useState<"point" | "area">("point");
+
+  // Point tab state
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [lat, setLat] = useState("");
@@ -29,13 +39,19 @@ export default function WatchLocationModal({
   const [state, setState] = useState<"idle" | "loading" | "success">("idle");
   const [searching, setSearching] = useState(false);
 
-  // Apply picked coords from map
   useEffect(() => {
     if (pickedCoords) {
       setLat(pickedCoords.lat.toFixed(5));
       setLon(pickedCoords.lon.toFixed(5));
     }
   }, [pickedCoords]);
+
+  const handlePreviewPolygons = useCallback(
+    (fc: GeoJSON.FeatureCollection | null) => {
+      onWatchPolygonsPreview(fc);
+    },
+    [onWatchPolygonsPreview],
+  );
 
   if (!open) return null;
 
@@ -98,6 +114,7 @@ export default function WatchLocationModal({
   };
 
   const handleClose = () => {
+    setActiveTab("point");
     setName("");
     setAddress("");
     setLat("");
@@ -106,6 +123,7 @@ export default function WatchLocationModal({
     setEmail("");
     setError("");
     setState("idle");
+    onWatchPolygonsPreview(null);
     onClose();
   };
 
@@ -119,113 +137,142 @@ export default function WatchLocationModal({
           </button>
         </div>
 
-        {state === "success" ? (
-          <div className={styles.success}>
-            <div className={styles.successIcon}>&#9993;</div>
-            <p className={styles.successTitle}>Check Your Email</p>
-            <p className={styles.successMsg}>
-              We sent a verification link to <strong>{email}</strong>. Click it
-              to activate alerts for <strong>{name}</strong>.
-            </p>
-          </div>
-        ) : (
+        <div className={styles.tabBar}>
+          <button
+            data-testid="watch-modal-tab-point"
+            className={`${styles.tab} ${activeTab === "point" ? styles.tabActive : ""}`}
+            onClick={() => setActiveTab("point")}
+          >
+            Point
+          </button>
+          <button
+            data-testid="watch-modal-tab-area"
+            className={`${styles.tab} ${activeTab === "area" ? styles.tabActive : ""}`}
+            onClick={() => setActiveTab("area")}
+          >
+            Area
+          </button>
+        </div>
+
+        {activeTab === "point" && (
           <>
-            {error && <div className={styles.error}>{error}</div>}
+            {state === "success" ? (
+              <div className={styles.success}>
+                <div className={styles.successIcon}>&#9993;</div>
+                <p className={styles.successTitle}>Check Your Email</p>
+                <p className={styles.successMsg}>
+                  We sent a verification link to <strong>{email}</strong>. Click
+                  it to activate alerts for <strong>{name}</strong>.
+                </p>
+              </div>
+            ) : (
+              <>
+                {error && <div className={styles.error}>{error}</div>}
 
-            <div className={styles.field}>
-              <label className={styles.label}>Location Name</label>
-              <input
-                className={styles.input}
-                placeholder="e.g. Home, Cabin, Ranch"
-                maxLength={100}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
+                <div className={styles.field}>
+                  <label className={styles.label}>Location Name</label>
+                  <input
+                    className={styles.input}
+                    placeholder="e.g. Home, Cabin, Ranch"
+                    maxLength={100}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </div>
 
-            <div className={styles.field}>
-              <label className={styles.label}>Address Search</label>
-              <div className={styles.addressRow}>
-                <input
-                  className={styles.input}
-                  placeholder="Search address or city..."
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                />
-                <button
-                  className={styles.searchBtn}
-                  onClick={handleSearch}
-                  disabled={searching}
-                >
-                  {searching ? "..." : "Search"}
+                <div className={styles.field}>
+                  <label className={styles.label}>Address Search</label>
+                  <div className={styles.addressRow}>
+                    <input
+                      className={styles.input}
+                      placeholder="Search address or city..."
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+                    />
+                    <button
+                      className={styles.searchBtn}
+                      onClick={handleSearch}
+                      disabled={searching}
+                    >
+                      {searching ? "..." : "Search"}
+                    </button>
+                  </div>
+                </div>
+
+                <div className={styles.coordRow}>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Latitude</label>
+                    <input
+                      className={styles.input}
+                      type="number"
+                      step="any"
+                      placeholder="39.8"
+                      value={lat}
+                      onChange={(e) => setLat(e.target.value)}
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Longitude</label>
+                    <input
+                      className={styles.input}
+                      type="number"
+                      step="any"
+                      placeholder="-98.5"
+                      value={lon}
+                      onChange={(e) => setLon(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <button className={styles.pickBtn} onClick={onPickOnMap}>
+                  &#9678; Pick on Map
                 </button>
-              </div>
-            </div>
 
-            <div className={styles.coordRow}>
-              <div className={styles.field}>
-                <label className={styles.label}>Latitude</label>
-                <input
-                  className={styles.input}
-                  type="number"
-                  step="any"
-                  placeholder="39.8"
-                  value={lat}
-                  onChange={(e) => setLat(e.target.value)}
-                />
-              </div>
-              <div className={styles.field}>
-                <label className={styles.label}>Longitude</label>
-                <input
-                  className={styles.input}
-                  type="number"
-                  step="any"
-                  placeholder="-98.5"
-                  value={lon}
-                  onChange={(e) => setLon(e.target.value)}
-                />
-              </div>
-            </div>
+                <div className={styles.field}>
+                  <label className={styles.label}>Alert Radius</label>
+                  <div className={styles.radiusGroup}>
+                    {RADIUS_OPTIONS.map((r) => (
+                      <button
+                        key={r}
+                        className={`${styles.radiusBtn} ${radius === r ? styles.active : ""}`}
+                        onClick={() => setRadius(r)}
+                      >
+                        {r} mi
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-            <button className={styles.pickBtn} onClick={onPickOnMap}>
-              &#9678; Pick on Map
-            </button>
+                <div className={styles.field}>
+                  <label className={styles.label}>Email</label>
+                  <input
+                    className={styles.input}
+                    type="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
 
-            <div className={styles.field}>
-              <label className={styles.label}>Alert Radius</label>
-              <div className={styles.radiusGroup}>
-                {RADIUS_OPTIONS.map((r) => (
-                  <button
-                    key={r}
-                    className={`${styles.radiusBtn} ${radius === r ? styles.active : ""}`}
-                    onClick={() => setRadius(r)}
-                  >
-                    {r} mi
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className={styles.field}>
-              <label className={styles.label}>Email</label>
-              <input
-                className={styles.input}
-                type="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-
-            <button
-              className={styles.submitBtn}
-              onClick={handleSubmit}
-              disabled={state === "loading"}
-            >
-              {state === "loading" ? "Submitting..." : "Create Watch Location"}
-            </button>
+                <button
+                  className={styles.submitBtn}
+                  onClick={handleSubmit}
+                  disabled={state === "loading"}
+                >
+                  {state === "loading" ? "Submitting..." : "Create Watch Location"}
+                </button>
+              </>
+            )}
           </>
+        )}
+
+        {activeTab === "area" && (
+          <AreaWatchTab
+            onDrawOnMap={onDrawPolygon}
+            drawnPolygon={drawnPolygon}
+            onPreviewPolygons={handlePreviewPolygons}
+          />
         )}
       </div>
     </div>

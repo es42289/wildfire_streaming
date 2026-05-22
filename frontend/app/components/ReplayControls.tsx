@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import styles from "./ReplayControls.module.css";
 
-const API_URL = "https://0lzyt3z6r5.execute-api.us-east-1.amazonaws.com";
+const API_URL = "https://bpo9lw77k1.execute-api.us-east-1.amazonaws.com";
 
 interface Snapshot {
   key: string;

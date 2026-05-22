@@ -4,9 +4,10 @@ import { useRef, useEffect, useState, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useWebSocket, type WsStatus } from "../hooks/useWebSocket";
+import PolygonDrawTool from "./PolygonDrawTool";
 
-const API_URL = "https://0lzyt3z6r5.execute-api.us-east-1.amazonaws.com";
-const WS_URL = "wss://i7lyatejv0.execute-api.us-east-1.amazonaws.com/prod";
+const API_URL = "https://bpo9lw77k1.execute-api.us-east-1.amazonaws.com";
+const WS_URL = "wss://p67b5l36zf.execute-api.us-east-1.amazonaws.com/prod";
 
 const EMPTY_FC: GeoJSON.FeatureCollection = {
   type: "FeatureCollection",
@@ -51,6 +52,11 @@ interface LiveMapProps {
   mapPickMode?: boolean;
   onMapPick?: (coords: { lat: number; lon: number }) => void;
   watchMarker?: WatchMarker | null;
+  polygonDrawMode?: boolean;
+  onPolygonDrawComplete?: (geom: GeoJSON.Polygon) => void;
+  onPolygonDrawCancel?: () => void;
+  onPolygonDrawError?: (msg: string) => void;
+  previewPolygons?: GeoJSON.FeatureCollection | null;
 }
 
 function createCircleGeoJSON(lat: number, lon: number, radiusMiles: number, segments = 64): GeoJSON.Feature {
@@ -78,14 +84,20 @@ export default function LiveMap({
   mapPickMode,
   onMapPick,
   watchMarker,
+  polygonDrawMode,
+  onPolygonDrawComplete,
+  onPolygonDrawCancel,
+  onPolygonDrawError,
+  previewPolygons,
 }: LiveMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
   const incidentsDataRef = useRef<GeoJSON.FeatureCollection>(EMPTY_FC);
+  const polygonDrawModeRef = useRef(false);
   const [ready, setReady] = useState(false);
+  polygonDrawModeRef.current = !!polygonDrawMode;
 
-  // Extract top incidents from feature collection
   const updateTopIncidents = useCallback(
     (fc: GeoJSON.FeatureCollection) => {
       const sorted = [...fc.features]
@@ -105,7 +117,6 @@ export default function LiveMap({
     [onTopIncidents]
   );
 
-  // Handle incoming WebSocket messages
   const handleWsMessage = useCallback(
     (data: unknown) => {
       const msg = data as { action?: string; incidents?: Array<Record<string, unknown>> };
@@ -246,7 +257,6 @@ export default function LiveMap({
       // ---- Hotspot layers ----
       map.addSource("hotspots", { type: "geojson", data: EMPTY_FC });
 
-      // Pulse ring (behind main dots) — high-confidence only
       map.addLayer({
         id: "hotspots-pulse",
         type: "circle",
@@ -268,7 +278,6 @@ export default function LiveMap({
         },
       });
 
-      // Main hotspot dots
       map.addLayer({
         id: "hotspots-layer",
         type: "circle",
@@ -358,6 +367,7 @@ export default function LiveMap({
 
       // ---- Incident click ----
       map.on("click", "incidents-layer", (e) => {
+        if (polygonDrawModeRef.current) return;
         if (!e.features?.length) return;
         const props = e.features[0].properties;
         onIncidentClick?.({
@@ -383,7 +393,7 @@ export default function LiveMap({
         }
       });
 
-      // ---- Watch location layers ----
+      // ---- Watch location layers (point radius circle + polygon preview) ----
       map.addSource("watch-location", { type: "geojson", data: EMPTY_FC });
 
       map.addLayer({
@@ -456,7 +466,7 @@ export default function LiveMap({
     }
   }, [mapPickMode, ready, onMapPick]);
 
-  // Watch marker circle
+  // Watch marker circle (point watch location preview)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -466,10 +476,48 @@ export default function LiveMap({
     if (watchMarker) {
       const circle = createCircleGeoJSON(watchMarker.lat, watchMarker.lon, watchMarker.radiusMiles);
       src.setData({ type: "FeatureCollection", features: [circle] });
-    } else {
+    } else if (!previewPolygons) {
       src.setData(EMPTY_FC);
     }
-  }, [watchMarker, ready]);
+  }, [watchMarker, ready, previewPolygons]);
 
-  return <div ref={containerRef} style={{ width: "100%", height: "100%" }} />;
+  // Preview polygons (area watch location preview during creation)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const src = map.getSource("watch-location") as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+
+    if (previewPolygons && previewPolygons.features.length > 0) {
+      src.setData(previewPolygons);
+    } else if (!watchMarker) {
+      src.setData(EMPTY_FC);
+    }
+  }, [previewPolygons, ready, watchMarker]);
+
+  const handleDrawComplete = useCallback(
+    (geom: GeoJSON.Polygon) => {
+      onPolygonDrawComplete?.(geom);
+    },
+    [onPolygonDrawComplete],
+  );
+
+  const handleDrawCancel = useCallback(() => {
+    onPolygonDrawCancel?.();
+  }, [onPolygonDrawCancel]);
+
+  return (
+    <>
+      <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
+      {mapRef.current && ready && (
+        <PolygonDrawTool
+          map={mapRef.current}
+          active={!!polygonDrawMode}
+          onComplete={handleDrawComplete}
+          onCancel={handleDrawCancel}
+          onError={onPolygonDrawError}
+        />
+      )}
+    </>
+  );
 }
